@@ -87,6 +87,23 @@ export function initDb(): void {
     CREATE INDEX IF NOT EXISTS idx_trash_expires ON trash(expires_at);
   `);
 
+  // Migration: change journal — every rename/move/upload/mkdir/delete/restore made through AVA, read by outside
+  // systems (Sabrina's class library) with a cursor so they follow renames at once. See services/changeService.ts.
+  // AUTOINCREMENT: a seq is never reused, even after old rows are pruned.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS changes (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      op TEXT NOT NULL,
+      path TEXT NOT NULL,
+      old_path TEXT,
+      type TEXT,
+      entry_id TEXT,
+      by_user INTEGER,
+      at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_changes_at ON changes(at);
+  `);
+
   seedAdmin();
 }
 

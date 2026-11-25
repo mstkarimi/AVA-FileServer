@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { requireAuth, requireAdmin, AuthRequest } from '../middleware/auth';
 import { listTrash, restoreTrash, purgeTrash, emptyTrash } from '../services/trashService';
+import { recordExisting } from '../services/changeService';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -27,6 +28,7 @@ router.post('/:id/restore', (req: AuthRequest, res: Response): void => {
   }
   try {
     const restoredTo = restoreTrash(id);
+    recordExisting('restore', restoredTo, req.userId ?? null);
     res.json({ ok: true, restoredTo });
   } catch (err) {
     const msg = (err as Error).message;

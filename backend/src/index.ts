@@ -13,6 +13,7 @@ import usersRouter from './routes/users';
 import searchRouter from './routes/search';
 import trashRouter from './routes/trash';
 import { purgeExpired } from './services/trashService';
+import { pruneChanges } from './services/changeService';
 
 const app = express();
 
@@ -45,6 +46,9 @@ initDb();
 // Item 14: purge expired trash on boot, then hourly.
 purgeExpired();
 setInterval(purgeExpired, 60 * 60 * 1000);
+// Change journal: drop rows past the retention window, on boot then hourly.
+pruneChanges();
+setInterval(pruneChanges, 60 * 60 * 1000);
 
 app.listen(config.port, '127.0.0.1', () => {
   logger.info({ port: config.port }, 'File server started');

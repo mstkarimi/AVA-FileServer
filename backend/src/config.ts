@@ -19,6 +19,8 @@ export const config = {
   uploadMaxBytes: 100 * 1024 * 1024, // 100 MB
   // Item 14: how long deleted items stay recoverable in the trash
   trashRetentionDays: parseInt(process.env['TRASH_RETENTION_DAYS'] || '30', 10),
+  // How long the change journal (services/changeService.ts) keeps rows for outside followers.
+  changesRetentionDays: parseInt(process.env['CHANGES_RETENTION_DAYS'] || '90', 10),
   // Item 4: download/bandwidth abuse guards (see services/downloadGuard.ts).
   // Per-IP concurrent stream cap — generous on purpose because the whole office
   // shares one NAT IP; it only blocks extreme parallel-connection abuse.

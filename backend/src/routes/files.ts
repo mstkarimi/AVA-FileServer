@@ -9,6 +9,7 @@ import { config } from '../config';
 import { userCanAccess, filterListing } from '../services/permissionService';
 import { getSharesForPaths, shareUrl } from '../services/shareService';
 import { moveToTrash } from '../services/trashService';
+import { entryId, listChanges, locateById, recordChange, recordExisting, relOf, visibilityFor } from '../services/changeService';
 
 const router = Router();
 router.use(requireAuth);
@@ -72,6 +73,7 @@ router.post('/upload', upload.array('files'), (req: AuthRequest, res: Response):
     const destPath = path.join(destDir, file.originalname);
     safePath(path.relative(config.filesRoot, destPath));
     fs.renameSync(file.path, destPath);
+    recordExisting('upload', relOf(path.relative(config.filesRoot, destPath)), req.userId ?? null);
     results.push({ name: file.originalname, size: file.size });
   }
 
@@ -86,7 +88,10 @@ router.delete('/', requireAdmin, (req: AuthRequest, res: Response): void => {
     res.status(400).json({ error: 'Path required', code: 'MISSING_PATH' });
     return;
   }
+  const rel = relOf(qPath);
+  const st = fs.statSync(safePath(qPath));
   const item = moveToTrash(qPath, req.userId ?? null);
+  recordChange('delete', rel, { type: st.isDirectory() ? 'dir' : 'file', id: entryId(st), userId: req.userId ?? null });
   res.json({ ok: true, trashed: true, id: item.id });
 });
 
@@ -96,7 +101,7 @@ router.post('/move', requireAdmin, (req: AuthRequest, res: Response): void => {
     res.status(400).json({ error: 'from and to required', code: 'MISSING_FIELDS' });
     return;
   }
-  moveEntry(from, to);
+  moveEntry(from, to, req.userId ?? null);
   res.json({ ok: true });
 });
 
@@ -106,7 +111,7 @@ router.post('/mkdir', requireAdmin, (req: AuthRequest, res: Response): void => {
     res.status(400).json({ error: 'path and name required', code: 'MISSING_FIELDS' });
     return;
   }
-  makeDir(parentPath, name);
+  makeDir(parentPath, name, req.userId ?? null);
   res.json({ ok: true });
 });
 
@@ -116,8 +121,33 @@ router.post('/rename', requireAdmin, (req: AuthRequest, res: Response): void => 
     res.status(400).json({ error: 'path and newName required', code: 'MISSING_FIELDS' });
     return;
   }
-  renameEntry(entryPath, newName);
+  renameEntry(entryPath, newName, req.userId ?? null);
   res.json({ ok: true });
+});
+
+// CHANGE JOURNAL — every change made through AVA, oldest first, for outside followers (Sabrina's class library).
+// Read with a cursor: ?since=<next from the previous page>. A caller sees the rows its own grants reach.
+router.get('/changes', (req: AuthRequest, res: Response): void => {
+  const since = Math.max(0, parseInt((req.query['since'] as string) || '0', 10) || 0);
+  const limit = Math.min(1000, Math.max(1, parseInt((req.query['limit'] as string) || '500', 10) || 500));
+  res.json(listChanges(since, limit, visibilityFor(req.userId!, req.role!)));
+});
+
+// LOCATE — where is the file/folder with this stable id now? For a change made outside AVA (SFTP, a shell),
+// which the journal cannot see. 404 when it is gone (or outside the caller's grants).
+router.get('/locate', (req: AuthRequest, res: Response): void => {
+  const id = (req.query['id'] as string) || '';
+  const type = req.query['type'] === 'dir' || req.query['type'] === 'file' ? (req.query['type'] as 'dir' | 'file') : undefined;
+  if (!/^[0-9a-z]+(\.[0-9a-z]+)?$/.test(id)) {
+    res.status(400).json({ error: 'id required', code: 'MISSING_FIELDS' });
+    return;
+  }
+  const found = locateById(id, type);
+  if (found === null || !userCanAccess(req.userId!, req.role!, found, { mode: 'access' })) {
+    res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' });
+    return;
+  }
+  res.json({ path: found });
 });
 
 export default router;
