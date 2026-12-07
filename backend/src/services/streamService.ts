@@ -86,10 +86,17 @@ export function streamFile(
   res.setHeader('Cache-Control', 'public, max-age=3600');
 
   if (opts.disposition) {
-    const encodedName = encodeURIComponent(filename);
+    // filename="..." must stay plain ASCII: Node refuses any header character above U+00FF, so a
+    // Persian name turned every preview of the file into a 500. The real name travels in filename*
+    // (RFC 6266 / 5987), which every current browser prefers.
+    const asciiName = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
+    const encodedName = encodeURIComponent(filename).replace(
+      /['()*]/g,
+      (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()
+    );
     res.setHeader(
       'Content-Disposition',
-      `inline; filename="${filename}"; filename*=UTF-8''${encodedName}`
+      `inline; filename="${asciiName}"; filename*=UTF-8''${encodedName}`
     );
   }
 
